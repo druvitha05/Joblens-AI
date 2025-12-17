@@ -1,0 +1,422 @@
+{
+  "name": "JobLens AI – Multi-Agent",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "jobslens",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.1,
+      "position": [
+        16,
+        0
+      ],
+      "id": "256f5137-c695-4b8f-a50f-0c087c9db6ed",
+      "name": "Webhook",
+      "webhookId": "86ffe208-51ef-4954-8b40-f71fdd868907"
+    },
+    {
+      "parameters": {
+        "jsCode": "return [{\n  json: {\n    candidateName: $json.candidate_name,\n    resumeText: $json.resume_text,\n    jobTitle: $json.job_title,\n    requiredSkills: $json.required_skills,\n    jdText: $json.jd_text\n  }\n}];\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        208,
+        0
+      ],
+      "id": "8ddfb7eb-4f76-424c-8f93-79fd373ea37d",
+      "name": "Code in JavaScript"
+    },
+    {
+      "parameters": {
+        "options": {
+          "responseCode": 200
+        }
+      },
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.4,
+      "position": [
+        2736,
+        16
+      ],
+      "id": "8ee38043-4ccb-4439-83c4-120e11f68ed7",
+      "name": "Respond to Webhook"
+    },
+    {
+      "parameters": {
+        "jsCode": "// Extract raw text from Agent 2\nlet raw = items[0].json.text || \"\";\n\n// Remove code fences if they exist\nraw = raw.replace(/```json/g, \"\").replace(/```/g, \"\").trim();\n\n// Try parsing JSON\ntry {\n    const parsed = JSON.parse(raw);\n    return [{ json: parsed }];\n} catch (err) {\n    throw new Error(\"Failed to parse Agent 2 JSON:\\n\" + raw);\n}\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1344,
+        0
+      ],
+      "id": "81e0c905-46ca-49c3-900c-4d70d59a2fc5",
+      "name": "Code in JavaScript1"
+    },
+    {
+      "parameters": {
+        "model": "llama-3.1-8b-instant",
+        "options": {
+          "maxTokensToSample": 2000,
+          "temperature": 0.1
+        }
+      },
+      "type": "@n8n/n8n-nodes-langchain.lmChatGroq",
+      "typeVersion": 1,
+      "position": [
+        448,
+        144
+      ],
+      "id": "72c3febf-94b3-4b56-8309-66ae523e9767",
+      "name": "Groq Chat Model",
+      "credentials": {
+        "groqApi": {
+          "id": "PacH29qxdtcPMs3p",
+          "name": "Groq account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "=You are Agent 1: Resume Scanner & Normalizer.\n\nSTRICT RULES:\n- DO NOT return code blocks.\n- DO NOT return ```json fences.\n- DO NOT return explanations or text.\n- OUTPUT ONLY PURE JSON OBJECT.\n- NO markdown.\n- NO descriptions.\n- NO commentary.\n\nYour tasks:\n1. Normalize and clean the resume text.\n2. Extract:\n   - candidate_name\n   - total_experience\n   - education\n   - skills_found\n   - projects\n3. Compare extracted skills with requiredSkills.\n4. Compute a relevance_score (0–100).\n5. Output STRICT JSON ONLY. NO markdown. NO code blocks.\n\nINPUT:\nCandidate Name: {{ $('Webhook').item.json.body.candidate_name }}\nResume Text: {{ $('Webhook').item.json.body.resume_text }}\nJob Title: {{ $('Webhook').item.json.body.job_title }}\nRequired Skills: {{ $('Webhook').item.json.body.required_skills }}\nJD Text: {{ $('Webhook').item.json.body.jd_text }}\n\nOUTPUT FORMAT (MUST be strict JSON):\n{\n  \"candidate_name\": \"\",\n  \"skills_found\": [],\n  \"matched_skills\": [],\n  \"missing_skills\": [],\n  \"total_experience\": \"\",\n  \"education\": \"\",\n  \"projects\": [],\n  \"relevance_score\": 0\n}\n",
+        "batching": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.chainLlm",
+      "typeVersion": 1.7,
+      "position": [
+        448,
+        0
+      ],
+      "id": "f8ff0de4-eddb-46ae-865e-da0d16191723",
+      "name": "Basic LLM Chain"
+    },
+    {
+      "parameters": {
+        "model": "llama-3.1-8b-instant",
+        "options": {
+          "maxTokensToSample": 2000,
+          "temperature": 0.1
+        }
+      },
+      "type": "@n8n/n8n-nodes-langchain.lmChatGroq",
+      "typeVersion": 1,
+      "position": [
+        960,
+        144
+      ],
+      "id": "8eb2329c-d02c-4bc5-a875-592d87736a31",
+      "name": "Groq Chat Model1",
+      "credentials": {
+        "groqApi": {
+          "id": "PacH29qxdtcPMs3p",
+          "name": "Groq account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "=You are Agent 2: JD & Skill Matcher.\n\nSTRICT RULES:\n- DO NOT return code blocks.\n- DO NOT return ```json fences.\n- DO NOT return explanations or text.\n- OUTPUT ONLY PURE JSON OBJECT\n- NO markdown.\n- NO descriptions.\n- NO commentary.\n\nINPUT DATA:\nCandidate Name: {{ $('Webhook').item.json.body.candidate_name }}\nExtracted Skills:{{ $('Webhook').item.json.body.required_skills[1] }}{{ $('Webhook').item.json.body.required_skills[0] }} \nJob Title: {{ $('Webhook').item.json.body.job_title }}\nRequired Skills: {{ $('Webhook').item.json.body.required_skills }}\nJD Text: {{ $('Webhook').item.json.body.jd_text }}\n\nTASK:\n1. Compare extracted skills vs required skills.\n2. Identify which JD keywords appear in the resume.\n3. Identify missing JD keywords.\n4. Compute a match score (0–100).\n5. Provide a 1-sentence summary.\n\nOUTPUT FORMAT (STRICT JSON):\n{\n  \"candidate_name\": \"\",\n  \"matched_skills\": [],\n  \"missing_skills\": [],\n  \"jd_keywords_found\": [],\n  \"jd_keywords_missing\": [],\n  \"match_score\": 0,\n  \"match_summary\": \"\"\n}\n",
+        "batching": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.chainLlm",
+      "typeVersion": 1.7,
+      "position": [
+        960,
+        0
+      ],
+      "id": "9e40ee78-bda7-4db5-a626-c00e86eb5063",
+      "name": "Basic LLM Chain1"
+    },
+    {
+      "parameters": {
+        "jsCode": "// Helper to standardize successful output format\nconst wrapJson = (obj) => [{ json: obj }];\n\n// Get the raw data, defaulting to an empty object if items[0].json is null/undefined\nconst raw = items[0].json || {};\n\n// 1. CRITICAL FIRST CHECK: Is the raw container itself the object we need?\nif (typeof raw === 'object' && raw !== null && !Array.isArray(raw)) {\n    return wrapJson(raw);\n}\n\nconst potentialKeys = [\n    \"output\", \n    \"response\", \n    \"data\", \n    \"result\", \n    \"message\", \n    \"content\",\n    \"answer\",\n    \"text\"\n];\n\n// --- PHASE 1: OBJECT EXTRACTION (Prioritizes Pre-Parsed JSON) ---\n\n// 2. PRIORITY OBJECT CHECK: Look inside common keys for an object that has already been parsed.\nfor (const key of potentialKeys) {\n    const value = raw[key];\n    if (typeof value === 'object' && value !== null && !Array.isArray(value)) {\n        // Found a pre-parsed object. Return it immediately.\n        return wrapJson(value); \n    }\n}\n\n// --- PHASE 2: STRING EXTRACTION AND PARSING (Fallback) ---\n\n// 3. FALLBACK STRING EXTRACTION: If no object was found, check keys for a string to parse.\nlet responseString =\n    raw.output ||\n    raw.text ||\n    raw.response ||\n    raw.data ||\n    raw.message ||\n    raw.result ||\n    raw.answer ||\n    raw.content ||\n    \"\";\n\nif (typeof responseString !== \"string\" || responseString.length === 0) {\n    throw new Error(\"AI response was empty or non-string after exhaustive key search.\");\n}\n\n// 4. CLEAN AND PARSE: Strip markdown fences (e.g., ```json) and attempt JSON parsing.\nresponseString = responseString.replace(/```json|```/g, \"\").trim();\n\ntry {\n  const parsed = JSON.parse(responseString);\n  return wrapJson(parsed);\n} catch (err) {\n  // Report the error and the problematic data for immediate debugging.\n  throw new Error(\n      \"Failed to parse AI response as JSON: \" + err.message + \n      \"\\nResponse start:\\n\" + responseString.slice(0, 500)\n  );\n}"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        800,
+        0
+      ],
+      "id": "560398e2-162c-4c5e-90b9-4eeba41a1ba5",
+      "name": "Code in JavaScript2"
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "=You are Agent 3: Project & Potential Analyzer.\n\nSTRICT RULES:\n- OUTPUT ONLY PURE JSON.\n- NO code fences.\n- NO markdown.\n- NO explanations or commentary.\n- Keys must match the schema exactly.\n- Arrays must always be arrays.\n\nINPUT DATA:\nCandidate Name: {{$json.candidate_name}}\nMatched Skills: {{ $json.matched_skills[1] }} {{ $json.matched_skills[0] }}\nMissing Skills: {{ $json.missing_skills }}\nJD Keywords Found: {{ $json.jd_keywords_found[1] }}{{ $json.jd_keywords_found[0] }} \nJD Keywords Missing:{{ $json.jd_keywords_missing[0] }} {{ $json.jd_keywords_missing[1] }}\nPrevious Match Score: {{ $json.match_score }}\nResume Text: {{ $('Webhook').item.json.body.resume_text }}\n\nTASK:\nAnalyze the candidate’s potential based on:\n1. Depth of project experience\n2. Learning ability\n3. Problem-solving ability\n4. Innovation capability\n5. Alignment with required skills\n6. Any evidence of hidden talent\n\nOUTPUT FORMAT:\n{\n  \"candidate_name\": \"\",\n  \"project_quality_score\": 0,\n  \"innovation_score\": 0,\n  \"learning_agility_score\": 0,\n  \"potential_score\": 0,\n  \"project_based_strengths\": [],\n  \"project_based_weaknesses\": [],\n  \"hidden_talent_detected\": false,\n  \"potential_summary\": \"\"\n}\n",
+        "batching": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.chainLlm",
+      "typeVersion": 1.7,
+      "position": [
+        1552,
+        0
+      ],
+      "id": "eddcb5a6-319a-4253-a61f-28d2c1237b1d",
+      "name": "Basic LLM Chain2"
+    },
+    {
+      "parameters": {
+        "model": "llama-3.1-8b-instant",
+        "options": {
+          "maxTokensToSample": 2000,
+          "temperature": 0.1
+        }
+      },
+      "type": "@n8n/n8n-nodes-langchain.lmChatGroq",
+      "typeVersion": 1,
+      "position": [
+        1536,
+        160
+      ],
+      "id": "f631bafa-679d-45f3-b650-0e90a973a0ec",
+      "name": "Groq Chat Model2",
+      "credentials": {
+        "groqApi": {
+          "id": "PacH29qxdtcPMs3p",
+          "name": "Groq account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "// Extract raw text output from Agent 3\nlet raw = items[0].json.text || \"\";\n\n// Remove code fences if they exist\nraw = raw.replace(/```json/g, \"\")\n         .replace(/```/g, \"\")\n         .trim();\n\n// Parse JSON safely\ntry {\n    const parsed = JSON.parse(raw);\n    return [{ json: parsed }];\n} catch (err) {\n    throw new Error(\"Failed to parse Agent 3 JSON:\\n\" + raw);\n}\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1904,
+        0
+      ],
+      "id": "ad82e59d-42d1-4128-ab3d-3146a539c9e7",
+      "name": "Code in JavaScript3"
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "=You are Agent 4: Senior HR Evaluation Agent.\n\nSTRICT RULES:\n- OUTPUT ONLY PURE JSON.\n- NO markdown.\n- NO code fences.\n- NO extra text.\n- NO math expressions (hire_score must be a NUMBER).\n- All fields must be present exactly as defined.\n\nINPUT DATA:\ncandidate_name: {{ $json.candidate_name }}\nproject_quality_score: {{ $json.project_quality_score }}\ninnovation_score: {{ $json.innovation_score }}\nlearning_agility_score: {{ $json.learning_agility_score }}\npotential_score: {{ $json.potential_score }}\nstrengths: {{ $json.project_based_strengths }}\nweaknesses: {{ $json.project_based_weaknesses }}\nhidden_talent_detected: {{ $json.hidden_talent_detected }}\npotential_summary: {{ $json.potential_summary }}\njd_match_score: {{ $('Code in JavaScript1').item.json.match_score }}\n\nINSTRUCTIONS:\nAs a senior HR reviewer, create a final hiring evaluation using:\n- project quality\n- innovation\n- learning agility\n- future growth potential\n- JD alignment (match score)\n- strengths & weaknesses\n- HR hiring standards\n\nSCORING RULE (MUST FOLLOW EXACTLY):\nhire_score = \n  (0.30 * jd_match_score) +\n  (0.25 * potential_score) +\n  (0.20 * learning_agility_score) +\n  (0.15 * innovation_score) +\n  (0.10 * project_quality_score)\n\nAfter calculating hire_score:\n- If hire_score ≥ 75 → bucket = \"Strong\"\n- If 50–74 → bucket = \"Medium\"\n- If < 50 → bucket = \"Weak\"\n\ninterview_recommended:\n- true ONLY if bucket = \"Strong\" or hidden_talent_detected = true\n- otherwise false\n\nOUTPUT FORMAT (STRICT JSON ONLY):\n{\n  \"candidate_name\": \"\",\n  \"hire_score\": 0,\n  \"bucket\": \"\",\n  \"interview_recommended\": false,\n  \"final_summary\": \"\",\n  \"strengths\": [],\n  \"weaknesses\": [],\n  \"hidden_talent\": false\n}\n",
+        "batching": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.chainLlm",
+      "typeVersion": 1.7,
+      "position": [
+        2112,
+        0
+      ],
+      "id": "d643a705-7a3a-4f9f-a78d-21d36a363f92",
+      "name": "Basic LLM Chain3"
+    },
+    {
+      "parameters": {
+        "model": "llama-3.1-8b-instant",
+        "options": {
+          "maxTokensToSample": 2000,
+          "temperature": 0.1
+        }
+      },
+      "type": "@n8n/n8n-nodes-langchain.lmChatGroq",
+      "typeVersion": 1,
+      "position": [
+        2048,
+        208
+      ],
+      "id": "8fedcc26-bbad-4b38-9424-59579a5c8cf1",
+      "name": "Groq Chat Model3",
+      "credentials": {
+        "groqApi": {
+          "id": "PacH29qxdtcPMs3p",
+          "name": "Groq account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const raw = items[0].json;\n\n// If the node already passed proper JSON, return directly\nif (raw && raw.candidate_name) {\n  return [{ json: raw }];\n}\n\n// Extract string payload\nlet s = raw.text || raw.output || raw.response || \"\";\n\n// Guard\nif (!s) throw new Error(\"Agent 4 returned empty output\");\n\n// Remove any accidental markdown fences\ns = s.replace(/```json|```/g, \"\").trim();\n\n// Clean escaped characters\ns = s.replace(/\\n/g, \" \").replace(/\\r/g, \" \").replace(/\\t/g, \" \");\ns = s.replace(/\\\\\"/g, '\"');\n\n// Try direct JSON parse\ntry {\n  const parsed = JSON.parse(s);\n  return [{ json: parsed }];\n} catch (e) {\n  // Try to extract JSON substring\n  const match = s.match(/\\{[\\s\\S]*\\}/);\n  if (match) {\n    const cleaned = match[0].replace(/\\\\\"/g, '\"');\n    const parsed2 = JSON.parse(cleaned);\n    return [{ json: parsed2 }];\n  }\n  throw new Error(\"Agent 4 JSON parse failed: \" + e.message + \"\\nRaw: \" + s);\n}\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2464,
+        0
+      ],
+      "id": "ea9d0eaa-1fee-40f6-909f-15541db84f25",
+      "name": "Code in JavaScript4"
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Webhook": {
+      "main": [
+        [
+          {
+            "node": "Code in JavaScript",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code in JavaScript": {
+      "main": [
+        [
+          {
+            "node": "Basic LLM Chain",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code in JavaScript1": {
+      "main": [
+        [
+          {
+            "node": "Basic LLM Chain2",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Groq Chat Model": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "Basic LLM Chain",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Basic LLM Chain": {
+      "main": [
+        [
+          {
+            "node": "Code in JavaScript2",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Groq Chat Model1": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "Basic LLM Chain1",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Basic LLM Chain1": {
+      "main": [
+        [
+          {
+            "node": "Code in JavaScript1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code in JavaScript2": {
+      "main": [
+        [
+          {
+            "node": "Basic LLM Chain1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Basic LLM Chain2": {
+      "main": [
+        [
+          {
+            "node": "Code in JavaScript3",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Groq Chat Model2": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "Basic LLM Chain2",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code in JavaScript3": {
+      "main": [
+        [
+          {
+            "node": "Basic LLM Chain3",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Basic LLM Chain3": {
+      "main": [
+        [
+          {
+            "node": "Code in JavaScript4",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Groq Chat Model3": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "Basic LLM Chain3",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code in JavaScript4": {
+      "main": [
+        [
+          {
+            "node": "Respond to Webhook",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": true,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "versionId": "0baa7454-32e6-4cd2-9598-3c1244d2ee9b",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "b8864d64fafc2f7d8ec78e286f0e7b3fecf3d56566e49c481d8cc00ffd7b93e3"
+  },
+  "id": "ile74UUehHsV6n0U",
+  "tags": []
+}
